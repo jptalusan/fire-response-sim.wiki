@@ -242,7 +242,8 @@ git, unzip, openssl and dnf-plugins-core from step 2 stay installed, and a backu
 
 | Symptom | Cause and fix |
 |---|---|
-| SSH or other connections stop when Docker starts | Docker took an address range your network uses. From the server's console, run `sudo docker compose down` in the project folder, write `/etc/docker/daemon.json` as in step 3, reboot, and run `sudo docker compose up -d --wait`. The reboot clears Docker's old routes, and `down` makes the stack create its network again from the new range. |
+| SSH or other connections stop when Docker starts | Docker took an address range your network uses. This happens when you connect from an address in `172.17.0.0` to `172.31.255.255` or in `192.168.0.0` to `192.168.255.255`. From the server's console, run `sudo docker compose down` in the project folder, then `sudo mkdir -p /etc/docker` and `echo '{"default-address-pools": [{"base": "10.200.0.0/16", "size": 24}]}' \| sudo tee /etc/docker/daemon.json`, reboot, and run `sudo docker compose up -d --wait`. The reboot clears Docker's old routes, and `down` makes the stack create its network again from the new range. Writing the file before Docker first starts avoids the problem, as in step 3. |
+| The UI answers `curl` on the server but not from other machines | firewalld blocks the port. Run `sudo firewall-cmd --permanent --add-port=8081/tcp` and `sudo firewall-cmd --reload`, using your `WEB_PORT`. A frontend of your own that calls the API from the user's browser also needs your `BACKEND_PORT` open, 8000 by default. Step 10 closes the ports again. |
 | `port is already allocated` | Another program uses the port. Change `BACKEND_PORT`, `WEB_PORT` or `OSRM_HOST_PORT` in `.env`. |
 | The OSRM build is killed | The build ran out of memory. Use a smaller region or a server with more RAM. |
 | `core.check_data` exits 1, or a job fails with a missing file | The data folder is incomplete. Compare it with `data/README.md`. |
