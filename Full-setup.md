@@ -142,7 +142,7 @@ sudo docker compose ps
 
 The first build takes about 15 minutes.
 It compiles Boost and the simulator, downloads ONNX Runtime 1.22.1, builds the UI, and downloads and processes the OSRM road network.
-Later builds reuse the compiled steps. OSRM downloads the road network again on every build and rebuilds its routing files when Geofabrik has published a newer file, which happens daily.
+Later builds reuse every step whose inputs did not change. OSRM rebuilds its routing files when Geofabrik has published a newer road network, which happens daily.
 
 `core.check_data` lists every required data file that is missing and every required CSV with Windows line endings, and exits 1 when it finds one.
 `up -d --wait` returns once the backend, web and OSRM services report healthy.
@@ -177,15 +177,16 @@ Run these from the `fire-response-sim` folder.
 | See the services | `sudo docker compose ps` |
 | Follow the API and worker logs | `sudo docker compose logs -f backend worker` |
 | See one job's simulator output | `ls logs/job_<id>/`. `sim.log` is always at debug level, and `stdout.log` is the console output. |
-| Restart | `sudo docker compose restart` |
+| Restart | `sudo docker compose restart && sudo docker compose up -d --wait`. The second command waits until the services are healthy again. |
 | Stop, then start again | `sudo docker compose down`, then `sudo docker compose up -d --wait` |
 | Apply a change to `.env` | `sudo docker compose up -d --wait` |
 | Change `SIMULATOR_BUILD_TYPE` | `sudo docker compose build backend && sudo docker compose up -d --wait` |
 | Change the OSRM region | Set `OSRM_PBF_URL`, then `sudo docker compose build osrm && sudo docker compose up -d --wait` |
 | Update after `git pull` | `sudo docker compose build && sudo docker compose up -d --wait` |
-| Back up users and jobs | Stop the stack with `sudo docker compose down` and copy `storage/` |
+| Back up users and jobs | `sudo docker compose down && sudo cp -a storage ~/storage-backup-$(date +%F) && sudo docker compose up -d --wait`. `storage/` holds the database with every user, job and result. Copy `logs/` the same way to keep each job's simulator output. |
+| Restore a backup | `sudo docker compose down && sudo rm -rf storage && sudo cp -a ~/storage-backup-<date> storage && sudo docker compose up -d --wait` |
 | Clear cached incident queries | `sudo rm -rf data/incidents/*/*/query` |
-| Free leftover build steps | `sudo docker builder prune`. It applies to every project on the server. |
+| Free leftover build steps | `sudo docker builder prune -f`. It applies to every project on the server. |
 
 The stack starts again after a reboot, because Docker starts on boot and every service has `restart: unless-stopped`.
 A stack stopped with `down` stays down.
@@ -195,11 +196,13 @@ The containers run as root, so files they write in `storage/`, `logs/` and `data
 To log in without a password while debugging, set `PORTAL_AUTH_ENABLED=true`, run `sudo docker compose up -d --wait`, and send a username only:
 
 ```bash
-curl -c cookies.txt -X POST http://localhost:8000/auth/portal-login \
+curl -c ~/debug-cookies.txt -X POST http://localhost:8000/auth/portal-login \
   -H 'Content-Type: application/json' -d '{"username":"debug"}'
 ```
 
-Anyone who can reach the API can then log in as anyone, so set it back to `false` and run `up -d --wait` again afterwards.
+Anyone who can reach the API can then log in as anyone, so set it back to `false` and run `sudo docker compose up -d --wait` again afterwards.
+Tokens issued while it was on keep working for up to 6 hours, and the users it created stay in the database.
+To end those sessions at once, also set a new `SECRET_KEY` before running `up -d --wait`, which logs every user out.
 
 ## 10. Teardown
 
@@ -231,6 +234,9 @@ If you opened firewall ports in step 4, close them:
 sudo firewall-cmd --permanent --remove-port=8081/tcp --remove-port=8000/tcp
 sudo firewall-cmd --reload
 ```
+
+Docker's network route stays until the next reboot.
+git, unzip, openssl and dnf-plugins-core from step 2 stay installed, and a backup copied to your home folder stays there owned by root.
 
 ## 11. Troubleshooting
 
